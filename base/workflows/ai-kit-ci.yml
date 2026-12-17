@@ -1,0 +1,101 @@
+# ai-dev-kit が管理しています。直接編集しないでください（次の更新で上書きされます）。
+# テスト・Git に入れてはいけないもの・キット管理ファイル・秘密情報を確かめる。
+# どれかが確かめられなかったときも「失敗」にする（確かめていないものを合格にしない）。
+name: ai-kit-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: 準備とテスト（.ai-kit.toml の [ci]）
+        run: |
+          python3 - <<'EOF'
+          import subprocess, sys, tomllib
+          try:
+              ci = tomllib.load(open(".ai-kit.toml", "rb")).get("ci", {})
+          except FileNotFoundError:
+              print("::error::.ai-kit.toml がありません。"); sys.exit(1)
+          if not (ci.get("test") or "").strip():
+              print("::error::.ai-kit.toml の [ci] test が空です。テストなしでは合格にしません。"); sys.exit(1)
+          for name in ("setup", "test"):
+              cmd = (ci.get(name) or "").strip()
+              if not cmd:
+                  continue
+              print(f"::group::{name}: {cmd}", flush=True)
+              code = subprocess.run(["bash", "-eo", "pipefail", "-c", cmd]).returncode
+              print("::endgroup::", flush=True)
+              if code:
+                  print(f"::error::{name}（{cmd}）が失敗しました。終了コード {code}"); sys.exit(code)
+          EOF
+
+  private-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Git に入れてはいけないものが入っていないか
+        run: |
+          python3 - <<'EOF'
+          import subprocess, sys, tomllib
+          try:
+              paths = tomllib.load(open(".ai-kit.toml", "rb")).get("private", {}).get("paths", [])
+          except FileNotFoundError:
+              print("::error::.ai-kit.toml がありません。"); sys.exit(1)
+          ok_env = {".env.example", ".env.sample", ".env.template"}
+          tracked = [f for f in subprocess.run(["git", "ls-files", "-z"], capture_output=True, text=True, check=True).stdout.split("\0") if f]
+          bad = []
+          for f in tracked:
+              base = f.rsplit("/", 1)[-1]
+              if base not in ok_env and (base == ".env" or base.startswith(".env.")):
+                  bad.append(f); continue
+              for p in paths:
+                  p = p.strip()
+                  while p.startswith("./"):
+                      p = p[2:]
+                  if not p:
+                      continue
+                  if (p.endswith("/") and f.startswith(p)) or f == p or f.startswith(p.rstrip("/") + "/"):
+                      bad.append(f); break
+          if bad:
+              print("::error::Git に入れてはいけないファイルが入っています:")
+              for f in bad:
+                  print("  - " + f)
+              print("Git から外して（git rm --cached）、.gitignore に書いてください。履歴に残った場合は開発者と相談してください。")
+              sys.exit(1)
+          print(f"OK: {len(tracked)} 個のファイルを確認しました。")
+          EOF
+
+  kit-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: キット管理のファイルが書き換えられていないか
+        run: |
+          repo=$(python3 -c 'import tomllib;print(tomllib.load(open(".ai-kit.toml","rb"))["kit"]["repo"])')
+          version=$(python3 -c 'import tomllib;print(tomllib.load(open(".ai-kit.toml","rb"))["kit"]["version"])')
+          git clone --quiet --depth 1 --branch "$version" "$repo" "$RUNNER_TEMP/ai-dev-kit"
+          python3 "$RUNNER_TEMP/ai-dev-kit/scripts/apply.py" --kit "$RUNNER_TEMP/ai-dev-kit" --project . --version "$version" --check
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # 個人アカウントのリポジトリは無料。組織のリポジトリでは無料のライセンスキーが必要。
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
