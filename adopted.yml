@@ -1,0 +1,95 @@
+# 採用台帳
+# 目利き役（watcher）はこのファイルを読んで、各項目の更新を確認する。
+#
+# status:
+#   adopted      使っている
+#   trial        試用中（様子を見て adopted か rejected に）
+#   candidate    候補（条件が合えば採用を提案する）
+#   rejected     見送り（理由があるので、条件が変わらない限り再提案しない）
+#   unavailable  良いが今のプランでは使えない（プランが変われば再検討）
+#
+# replaces: これを使うと要らなくなる自作部分（公式や既製品が追いついたら、自作を削る提案をするため）
+
+- name: Claude Code
+  kind: official
+  status: adopted
+  watch: https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md
+  docs_index: https://code.claude.com/docs/llms.txt
+  why: 開発の中心。新機能で自作部分を置き換えられないか、毎週確認する。
+
+- name: claude-code-action
+  kind: official
+  status: adopted
+  source: https://github.com/anthropics/claude-code-action
+  version: v1
+  used_in: [.github/workflows/watcher.yml, .github/workflows/adopt.yml]
+  why: 目利き役と採用処理を、あなたの名前ではなく GitHub Actions 上で動かすため。
+
+- name: vibe-claude
+  kind: third-party
+  status: trial
+  source: https://github.com/kks0488/vibe-claude
+  version: v6.1.1
+  commit: 2a25d5804ac4497af7e905c1bab9bd7540bdd324
+  license: MIT
+  install: |
+    Claude Code（VS Code やターミナル）で次の2行を実行する。#v6.1.1 で版を固定している。
+    /plugin marketplace add kks0488/vibe-claude#v6.1.1
+    /plugin install vibe-claude@vibe-claude
+    サードパーティの配布元は自動更新が初期設定でオフ。更新は目利き役の確認を通してから。
+  scope: 自分のパソコンでのセッション（クラウドで使うには claude.ai の plugins 設定に別途追加が必要）
+  why: >
+    プログラミング経験が浅くても「本当に動いたか」が分かるようにする。
+    Claude がテストを走らせずに終えようとすると差し戻す、作業前のバックアップと undo、
+    Codex があれば別の AI のレビュー（今は Codex なしなのでこの機能は動かない）。
+  reviewed: >
+    2026-12-17 v6.1.1 を確認。外部への通信は、パッケージを入れるときに公開の登録所（npm / PyPI / crates.io）へ
+    名前と公開日を問い合わせるだけ。利用状況の送信なし。バックアップは ~/.vibe-claude に保存され、
+    .gitignore に書いた場所（records/ や .env など）は対象外。フックは python3 で動く。
+  watch_for: 通信先が増える変更、フックが実行するコマンドの追加、作者の交代
+
+- name: gitleaks-action
+  kind: third-party
+  status: adopted
+  source: https://github.com/gitleaks/gitleaks-action
+  version: v2
+  used_in: [base/workflows/ai-kit-ci.yml, .github/workflows/kit-ci.yml]
+  why: パスワードや鍵が Git に入るのを CI で止める。個人アカウントのリポジトリは無料。
+
+- name: security-guidance（公式プラグイン）
+  kind: official
+  status: candidate
+  source: https://code.claude.com/docs/en/security-guidance.md
+  why: >
+    Claude が書いたコードを、ターンごとに別の Claude がセキュリティの観点で見直す。
+    ログインや個人データを扱う公開アプリを作るときに採用する。ターンごとに使用量がかかるので、
+    手元で動かす道具の段階では見送る。
+
+- name: claude-security（公式プラグイン）
+  kind: official
+  status: candidate
+  source: https://code.claude.com/docs/en/claude-security.md
+  why: 公開前の総点検（リポジトリ全体の脆弱性スキャン、脅威モデルの作成）。公開する段階で採用する。
+
+- name: superpowers
+  kind: third-party
+  status: candidate
+  source: https://github.com/obra/superpowers
+  why: >
+    アイデア出し→計画→テスト駆動→レビューの一連の進め方。Anthropic の公式マーケットプレイスにある。
+    いまのプロジェクトは CLAUDE.md の進め方で足りているので、大きめのアプリを始めるときに検討する。
+
+- name: GitHub Spec Kit
+  kind: third-party
+  status: rejected
+  source: https://github.com/github/spec-kit
+  why: 仕様書のファイルが増える。開発者の方針（ファイルは少なく、決めたことは1行で記録）と合わない。
+
+- name: Claude Ship（Code Review / PR Steward / Claude Approvals）
+  kind: official
+  status: unavailable
+  source: https://code.claude.com/docs/en/claude-ship.md
+  why: >
+    PR のレビュー・修正・承認方針を公式に任せられる。Team / Enterprise プラン向けで、Pro では使えない。
+  replaces: PR まわりで今後自作するもの全般
+  watch_for: Pro / Max プランで使えるようになったら、自作の PR まわりを削る提案をする

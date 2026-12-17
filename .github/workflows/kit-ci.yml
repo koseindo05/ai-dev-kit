@@ -1,0 +1,44 @@
+# ai-dev-kit 自身のチェック。
+name: kit-ci
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kit-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: テスト（フックと反映スクリプト）
+        run: python3 -m unittest discover -s tests -v
+      - name: 書き方のチェック（Python・JSON・TOML・YAML）
+        run: |
+          python3 -m py_compile scripts/apply.py base/hooks/guard.py
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml
+          "$RUNNER_TEMP/venv/bin/python" - <<'EOF'
+          import glob, json, tomllib, yaml
+          for f in glob.glob("github/*.json"):
+              json.load(open(f))
+          tomllib.load(open("base/ai-kit.toml.example", "rb"))
+          for f in ["adopted.yml"] + glob.glob(".github/workflows/*.yml") + glob.glob("base/workflows/*.yml"):
+              yaml.safe_load(open(f))
+          print("OK")
+          EOF
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

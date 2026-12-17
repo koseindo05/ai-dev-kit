@@ -1,0 +1,72 @@
+# ai-dev-kit が管理しています。直接編集しないでください（次の更新で上書きされます）。
+# 週に1回、ai-dev-kit に新しい版（タグ）が出ていないか確かめ、出ていれば更新の PR を作る。
+# 取り込むかどうかは開発者が決める。
+name: ai-kit-sync
+
+on:
+  schedule:
+    - cron: "17 0 * * 2"   # 毎週火曜 9:17（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: ai-kit-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 新しい版があるか確かめる
+        id: check
+        run: |
+          repo=$(python3 -c 'import tomllib;print(tomllib.load(open(".ai-kit.toml","rb"))["kit"]["repo"])')
+          current=$(python3 -c 'import tomllib;print(tomllib.load(open(".ai-kit.toml","rb"))["kit"]["version"])')
+          latest=$(git ls-remote --tags --refs --sort=-v:refname "$repo" 'refs/tags/v*' | head -n1 | sed 's#.*refs/tags/##')
+          echo "今の版: $current / 最新の版: ${latest:-（まだありません）}"
+          {
+            echo "repo=$repo"
+            echo "current=$current"
+            echo "latest=$latest"
+            if [ -n "$latest" ] && [ "$latest" != "$current" ]; then echo "update=true"; else echo "update=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 更新の PR を作る
+        if: steps.check.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ steps.check.outputs.repo }}
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          branch="ai-kit/update-$LATEST"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "この版の更新ブランチはもうあります。PR を確認してください。"; exit 0
+          fi
+          git clone --quiet --depth 1 --branch "$LATEST" "$REPO" "$RUNNER_TEMP/ai-dev-kit"
+          python3 "$RUNNER_TEMP/ai-dev-kit/scripts/apply.py" --kit "$RUNNER_TEMP/ai-dev-kit" --project . --version "$LATEST"
+          if [ -z "$(git status --porcelain)" ]; then echo "変更はありません。"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -A
+          git commit -m "ai-dev-kit を $LATEST に更新"
+          git push origin "$branch"
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          ai-dev-kit を **$CURRENT → $LATEST** に更新します。
+
+          - 何が変わったか: $REPO/compare/$CURRENT...$LATEST
+          - 変わるのは、キットが管理するファイル（\`.claude/rules/ai-kit/\`、\`.claude/hooks/ai-kit-guard.py\`、\`.github/workflows/ai-kit-*.yml\`、\`.claude/settings.json\` のフック登録、\`.ai-kit.toml\` の版の番号）だけです。
+          - チェック（ai-kit-ci）が通っていれば、取り込んで大丈夫です。取り込むかどうかは開発者が決めます。
+          EOF
+          gh pr create --base "$BASE" --head "$branch" --title "ai-dev-kit を $LATEST に更新" --body-file "$RUNNER_TEMP/body.md"
+          # この PR は自動で作ったため、チェックが自動では始まらない。ここで明示的に始める。
+          gh workflow run ai-kit-ci.yml --ref "$branch"
