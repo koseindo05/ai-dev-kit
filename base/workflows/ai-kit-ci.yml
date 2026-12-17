@@ -96,6 +96,6 @@ jobs:
         with:
           fetch-depth: 0
       # 個人アカウントのリポジトリは無料。組織のリポジトリでは無料のライセンスキーが必要。
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
