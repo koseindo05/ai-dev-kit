@@ -1,0 +1,45 @@
+# 各プロジェクトに届く部分（base/ と scripts/apply.py）が main で変わったら、新しい版のリリースを自動で作る。
+# 版の番号は、いちばん新しいタグの最後の数字を1つ上げる（例 v0.1.0 → v0.1.1）。
+# 大きな変更で v0.2.0 などにしたいときは、これまでどおり画面からリリースを作れば、次からはそこから数える。
+# 各プロジェクトの ai-kit-sync.yml が週1回タグを確かめ、更新の PR を作る。
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "base/**"
+      - "scripts/apply.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: 次の版の番号を決めてリリースを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git tag --points-at HEAD 'v*')" ]; then
+            echo "この変更にはもう版が付いています: $(git tag --points-at HEAD 'v*')"; exit 0
+          fi
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$latest" ]; then
+            echo "::error::版のタグ（v0.1.0 など）が1つもありません。最初の版は画面から作ってください。"; exit 1
+          fi
+          IFS=. read -r major minor patch <<< "${latest#v}"
+          next="v${major}.${minor}.$((patch + 1))"
+          echo "いちばん新しい版: $latest → 新しい版: $next"
+          gh release create "$next" --target "$GITHUB_SHA" --title "$next" --generate-notes
