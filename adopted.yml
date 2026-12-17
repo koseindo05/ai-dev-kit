@@ -52,7 +52,7 @@
   kind: third-party
   status: adopted
   source: https://github.com/gitleaks/gitleaks-action
-  version: v2
+  version: v3
   used_in: [base/workflows/ai-kit-ci.yml, .github/workflows/kit-ci.yml]
   why: パスワードや鍵が Git に入るのを CI で止める。個人アカウントのリポジトリは無料。
 
