@@ -1,6 +1,8 @@
 # ai-dev-kit が管理しています。直接編集しないでください（次の更新で上書きされます）。
 # 週に1回、ai-dev-kit に新しい版（タグ）が出ていないか確かめ、出ていれば更新の PR を作る。
 # 取り込むかどうかは開発者が決める。
+# .github/workflows/ のファイルが変わる更新は、GitHub の決まりでここからは push できないので、
+# 代わりに Issue で知らせる（Claude Code に頼めば更新の PR を作れる）。
 name: ai-kit-sync
 
 on:
@@ -11,6 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
   actions: write
 
 concurrency:
@@ -54,6 +57,28 @@ jobs:
           git clone --quiet --depth 1 --branch "$LATEST" "$REPO" "$RUNNER_TEMP/ai-dev-kit"
           python3 "$RUNNER_TEMP/ai-dev-kit/scripts/apply.py" --kit "$RUNNER_TEMP/ai-dev-kit" --project . --version "$LATEST"
           if [ -z "$(git status --porcelain)" ]; then echo "変更はありません。"; exit 0; fi
+          if [ -n "$(git status --porcelain -- .github/workflows)" ]; then
+            title="ai-dev-kit を $LATEST に更新してください"
+            if [ -n "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+              echo "この版の Issue はもうあります。"; exit 0
+            fi
+            cat > "$RUNNER_TEMP/issue.md" <<EOF
+          ai-dev-kit の新しい版 **$LATEST** が出ています（今は $CURRENT）。
+
+          - 何が変わったか: $REPO/compare/$CURRENT...$LATEST
+          - この更新は \`.github/workflows/\` のファイルを変えるため、GitHub の決まりで自動の PR を作れません。
+
+          **やること**：Claude Code でこのリポジトリを開き、「ai-dev-kit を $LATEST に更新して」と頼んでください。
+          Claude は次のコマンドで更新し、PR を作ります。PR のチェックが通ったら取り込んでください（この Issue は閉じてください）。
+
+          \`\`\`
+          git clone --quiet --depth 1 --branch $LATEST $REPO /tmp/ai-dev-kit
+          python3 /tmp/ai-dev-kit/scripts/apply.py --kit /tmp/ai-dev-kit --project . --version $LATEST
+          \`\`\`
+          EOF
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"

@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read   # 秘密情報のチェックが、PR に含まれるコミットの一覧を読むため（非公開リポジトリで必要）
 
 jobs:
   tests:
@@ -99,3 +100,4 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"   # PR へのコメントはしない（書き込みの権限を渡さないため）。結果はチェックの画面で見る

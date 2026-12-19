@@ -9,3 +9,5 @@
 - 2026-12-17：プロジェクトの設定ファイルは TOML（`.ai-kit.toml`）。コメントが書けて、Python に読み込みの部品が最初から入っているため（AI）。
 - 2026-12-17：gitleaks-action を v3 に上げる。v2 は Node 20 向けで、GitHub が Node 24 で強制的に動かしている状態のため。動作の変更はなし（目利き役の提案 #2 を開発者が採用）。
 - 2026-12-17：各プロジェクトに届く部分（base/・scripts/apply.py）が main で変わったら、版のリリースを自動で作る（release.yml）。開発者の手作業を減らすため。番号は最後の数字を1つ上げる（開発者）。
+- 2026-12-19：非公開リポジトリで PR の秘密情報チェックが失敗していたので、ai-kit-ci に PR を読む権限（pull-requests: read）を足し、PR へのコメントは切る（AI）。
+- 2026-12-19：.github/workflows/ が変わる更新は GitHub Actions から push できないので、ai-kit-sync は PR の代わりに Issue で知らせ、更新は Claude Code に頼む。書き込みできる鍵は置かない（AI）。

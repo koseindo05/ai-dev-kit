@@ -59,6 +59,7 @@ AI に開発を任せるときの「共通の進め方」と「安全装置」�
 目利き役が変更の PR を作る → あなたがマージ
   ↓ base/ か scripts/apply.py が変わっていれば、新しい版（例 v0.1.1）が自動で作られる（release.yml）
 各プロジェクトに「キットを更新する PR」が届く（ai-kit-sync.yml）→ マージ
+  （.github/workflows/ が変わる版は PR の代わりに Issue が届く → Claude Code に「ai-dev-kit を vX に更新して」と頼む）
 ```
 
 見送るときは「不採用」とコメントすると、Issue が閉じて、同じ提案が繰り返されなくなります。
